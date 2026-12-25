@@ -1,6 +1,6 @@
 {
   "name": "sourceaudit-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "本地优先的源码安全审计桌面客户端：授权本地文件夹或 ZIP 即可离线扫描，复用 GeWu-academy/sourceaudit 纯静态污点与跨文件分析引擎（零 LLM）",
   "author": "GeWu-academy",
   "license": "MIT",
@@ -33,6 +33,7 @@
   "build": {
     "appId": "org.gewu.sourceaudit.desktop",
     "productName": "SourceAudit",
+    "afterPack": "scripts/after-pack.js",
     "directories": {
       "output": "dist",
       "buildResources": "build"
