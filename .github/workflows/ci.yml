@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: [20, 22]
     steps:
       - name: 检出桌面端仓库
@@ -28,6 +28,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: 验证打包前引擎拷贝与指纹
+        working-directory: sourceaudit-desktop
+        run: npm run prepare:engine
       - name: 运行核心单元测试
         working-directory: sourceaudit-desktop
         run: npm test

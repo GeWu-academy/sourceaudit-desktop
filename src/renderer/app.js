@@ -766,6 +766,10 @@ function bindEvents() {
 async function init() {
   bindEvents();
   const boot = await api.bootstrap();
+  document.documentElement.setAttribute('data-platform', boot.platform || 'darwin');
+  const explorerLabel = boot.platform === 'darwin' ? 'Finder' : '文件目录';
+  $('btnInspReveal').textContent = explorerLabel;
+  $('btnRevealWs').title = `在${explorerLabel}中显示`;
   state.engineInfo = boot.engineInfo;
   state.workspaces = boot.state.workspaces || [];
   setTheme(boot.state.theme || 'dark');

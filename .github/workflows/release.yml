@@ -1,0 +1,113 @@
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 打包 (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: macOS (arm64 + x64)
+            script: npm run pack:mac
+          - os: windows-latest
+            label: Windows (x64 setup + portable)
+            script: npm run pack:win
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: 检出桌面端仓库
+        uses: actions/checkout@v4
+        with:
+          path: sourceaudit-desktop
+      - name: 检出 sourceaudit 核心引擎
+        uses: actions/checkout@v4
+        with:
+          repository: GeWu-academy/sourceaudit
+          path: sourceaudit
+      - name: 配置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装依赖
+        working-directory: sourceaudit-desktop
+        run: npm install
+      - name: 运行核心测试
+        working-directory: sourceaudit-desktop
+        run: npm test
+      - name: 打包安装包
+        working-directory: sourceaudit-desktop
+        run: ${{ matrix.script }}
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: |
+            sourceaudit-desktop/dist/*.dmg
+            sourceaudit-desktop/dist/*.zip
+            sourceaudit-desktop/dist/*.exe
+          if-no-files-found: error
+
+  publish:
+    name: 发布 GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载全部平台产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: 计算 SHA256SUMS
+        working-directory: artifacts
+        run: |
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: 创建或更新 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cat << 'EOF' > release_notes.md
+          ## SourceAudit Desktop — 离线本地源码安全审计客户端
+
+          直接内置 [GeWu-academy/sourceaudit](https://github.com/GeWu-academy/sourceaudit) 纯静态审计引擎（365 条规则 / 8 语言 / 跨文件污点链 / 多语言回环护栏审计），**无需安装 Node.js、零 LLM、源码不出本机**。
+
+          ### 下载说明
+          - **macOS (Apple Silicon M1/M2/M3/M4)**：`SourceAudit-*-mac-arm64.dmg`（或 `.zip`）
+          - **macOS (Intel)**：`SourceAudit-*-mac-x64.dmg`（或 `.zip`）
+          - **Windows (64位 安装版)**：`SourceAudit-*-win-x64-setup.exe`
+          - **Windows (64位 免安装便携版)**：`SourceAudit-*-win-x64-portable.exe`
+
+          ### 未签名首次打开提示
+          - **macOS**：当前安装包未购买 Apple Developer 公证；若提示“已损坏/无法验证开发者”，拖入 `/Applications` 后执行一次：
+            ```bash
+            xattr -cr /Applications/SourceAudit.app
+            ```
+          - **Windows**：若 SmartScreen 弹窗，点击「更多信息」→「仍要运行」即可。
+          EOF
+
+          if gh release view "$TAG_NAME" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" artifacts/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG_NAME" artifacts/* \
+              --repo "${{ github.repository }}" \
+              --title "SourceAudit Desktop $TAG_NAME" \
+              --notes-file release_notes.md
+          fi

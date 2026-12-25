@@ -194,9 +194,13 @@ function registerIpc() {
     store.updateOptions(ws.id, { preset, extraExcludes, customRules });
     const options = presetToOptions(preset, extraExcludes, customRules, vendor);
 
+    const workerScript = app.isPackaged
+      ? path.join(__dirname, 'scan-worker.js').replace('app.asar', 'app.asar.unpacked')
+      : path.join(__dirname, 'scan-worker.js');
+
     return await new Promise((resolve, reject) => {
-      const worker = new Worker(path.join(__dirname, 'scan-worker.js'), {
-        workerData: { targets: [ws.path], options }
+      const worker = new Worker(workerScript, {
+        workerData: { targets: [ws.path], options, engineRoot: sa.root }
       });
       const startedAt = Date.now();
       activeScan = { workspaceId: ws.id, worker, startedAt };
@@ -302,6 +306,10 @@ function registerIpc() {
     if (!ws) throw new Error('目标未授权');
     const resolved = resolveAuthorizedFile(ws, payload.targetPath);
     if (!resolved) throw new Error('拒绝访问授权目录之外的文件');
+    if (process.platform === 'win32') {
+      shell.openPath(resolved);
+      return { ok: true };
+    }
     const line = Math.max(1, Number(payload.line) || 1);
     const child = spawn('code', ['--goto', `${resolved}:${line}`], { detached: true, stdio: 'ignore' });
     child.on('error', () => {

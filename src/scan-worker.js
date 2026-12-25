@@ -12,8 +12,8 @@ parentPort.on('message', msg => {
 });
 
 async function main() {
-  const { targets, options } = workerData;
-  const { scanner } = loadSourceAudit();
+  const { targets, options, engineRoot } = workerData;
+  const { scanner } = loadSourceAudit(engineRoot);
   let lastSent = 0;
 
   const report = await scanner.scanPaths(targets, {
