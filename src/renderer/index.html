@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SourceAudit</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-card">
+      <div class="drop-icon">⌘</div>
+      <div class="drop-title">松开以授权本地目录或源码包</div>
+      <div class="drop-sub">仅在本机离线静态分析，源码不会上传</div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="titlebar-drag">
+        <span class="brand-name">SourceAudit</span>
+        <span class="brand-badge">LOCAL</span>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="btnAddFolder" class="btn btn-primary full-width">+ 授权文件夹</button>
+        <button id="btnAddFile" class="btn btn-ghost icon-btn" title="授权 ZIP 或单个源码文件">ZIP</button>
+      </div>
+
+      <div class="sidebar-section-label">已授权工作区</div>
+      <div id="workspaceList" class="workspace-list"></div>
+
+      <div class="sidebar-footer">
+        <div id="engineStatus" class="engine-status">正在加载本地引擎...</div>
+        <button id="btnTheme" class="btn btn-ghost icon-btn" title="切换深浅主题">◐</button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-area">
+      <!-- Empty Welcome State -->
+      <section id="welcomeView" class="welcome-view">
+        <div class="welcome-card">
+          <div class="welcome-logo">SA</div>
+          <h1>本地源码安全审计工作台</h1>
+          <p class="welcome-desc">
+            授权任意本地项目目录或 ZIP 源码包，直接启动多语言污点与跨文件安全审计。
+            全程离线执行，不上传源码，不依赖 LLM。
+          </p>
+          <div class="welcome-cta">
+            <button id="btnWelcomeFolder" class="btn btn-primary btn-lg">授权本地文件夹并扫描</button>
+            <button id="btnWelcomeFile" class="btn btn-secondary btn-lg">选择 ZIP / 源码文件</button>
+          </div>
+          <div class="welcome-hint">也可以直接把 Finder 里的文件夹或 `.zip` 拖进此窗口</div>
+          <div id="welcomePills" class="trust-pills">
+            <span class="pill">纯本地离线</span>
+            <span class="pill">零 LLM · 零上传</span>
+            <span class="pill">严格授权目录边界</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Workspace Scanner View -->
+      <section id="workspaceView" class="workspace-view hidden">
+        <header class="workspace-header">
+          <div class="ws-title-group">
+            <div class="ws-title-row">
+              <h2 id="wsTitle" class="ws-title">项目名</h2>
+              <span id="wsKindBadge" class="tag">目录</span>
+              <span id="wsDiffBadge" class="tag tag-diff hidden"></span>
+            </div>
+            <div class="ws-path-row">
+              <button id="btnRevealWs" class="path-link" title="在 Finder 中显示"></button>
+              <span id="wsLangMeta" class="ws-meta"></span>
+            </div>
+          </div>
+
+          <div class="ws-controls">
+            <div class="segmented" id="presetControl" role="group" aria-label="扫描策略">
+              <button data-preset="recommended" class="seg-btn active" title="排除测试目录、隐藏低置信、中危及以上">精准复核</button>
+              <button data-preset="high_only" class="seg-btn" title="仅显示严重与高危">仅高危</button>
+              <button data-preset="deep" class="seg-btn" title="全量扫描，包含测试目录与低置信提示">全量深度</button>
+            </div>
+            <button id="btnAdvancedToggle" class="btn btn-ghost" title="排除目录、外挂 JSON 规则与第三方代码">选项</button>
+            <div class="export-wrap">
+              <button id="btnExport" class="btn btn-secondary" disabled>导出 ▾</button>
+              <div id="exportMenu" class="dropdown hidden">
+                <button data-export="html">导出离线 HTML 报告</button>
+                <button data-export="md">导出 Markdown 报告</button>
+                <button data-export="json">导出 JSON 报告</button>
+              </div>
+            </div>
+            <button id="btnScan" class="btn btn-primary">开始扫描</button>
+          </div>
+        </header>
+
+        <!-- Advanced Options Drawer -->
+        <div id="advancedDrawer" class="advanced-drawer hidden">
+          <div class="adv-field">
+            <label for="inputExcludes">额外排除 glob（逗号分隔）</label>
+            <input id="inputExcludes" type="text" placeholder="例如：**/fixtures/**, **/generated/**" />
+          </div>
+          <div class="adv-field">
+            <label>外挂 JSON 规则包（`--rules`）</label>
+            <div class="adv-rules-row">
+              <button id="btnPickRules" class="btn btn-secondary btn-sm">+ 添加 JSON 规则</button>
+              <div id="rulesChips" class="rules-chips"></div>
+            </div>
+          </div>
+          <label class="adv-check">
+            <input id="chkVendor" type="checkbox" />
+            <span>包含第三方/构建目录（`node_modules` / `vendor` / `.venv`）</span>
+          </label>
+        </div>
+
+        <!-- Progress Banner -->
+        <div id="progressBarWrap" class="progress-wrap hidden">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-meta">
+            <span id="progressText">准备扫描...</span>
+            <span id="progressFile" class="mono"></span>
+          </div>
+        </div>
+
+        <!-- Diagnostics / Error Banner -->
+        <div id="statusBanner" class="status-banner hidden"></div>
+
+        <!-- Split Workspace: Center Findings List + Right Code Inspector -->
+        <div class="split-body">
+          <div class="findings-pane">
+            <!-- Severity KPI & Filters -->
+            <div class="kpi-row">
+              <button class="kpi-pill" data-sev="critical"><span class="dot sev-critical"></span>严重 <b id="kpiCritical">0</b></button>
+              <button class="kpi-pill" data-sev="high"><span class="dot sev-high"></span>高危 <b id="kpiHigh">0</b></button>
+              <button class="kpi-pill" data-sev="medium"><span class="dot sev-medium"></span>中危 <b id="kpiMedium">0</b></button>
+              <button class="kpi-pill" data-sev="low"><span class="dot sev-low"></span>低危 <b id="kpiLow">0</b></button>
+              <span class="kpi-spacer"></span>
+              <span id="visibleCount" class="visible-count">0 条</span>
+            </div>
+
+            <div class="filter-bar">
+              <input id="searchInput" class="search-input" type="search" placeholder="搜索文件名、函数、漏洞、代码..." />
+              <select id="ruleFilter" class="filter-select">
+                <option value="">全部置信/来源</option>
+                <option value="traced">已追踪污点（含跨文件）</option>
+                <option value="sourceaudit-crossfile">仅跨文件污点链</option>
+                <option value="sourceaudit-guard-audit">仅护栏绕过审计</option>
+                <option value="sourceaudit-mybatis-xml">MyBatis XML</option>
+                <option value="awdpplus-static">静态特征</option>
+                <option value="awdpplus-lowconf">低置信提示</option>
+              </select>
+              <select id="catFilter" class="filter-select">
+                <option value="">全部类别</option>
+              </select>
+              <label class="hide-ignored">
+                <input id="chkHideIgnored" type="checkbox" checked />
+                <span>隐藏已忽略</span>
+              </label>
+            </div>
+
+            <div id="findingsList" class="findings-list" tabindex="0"></div>
+
+            <div class="honesty-footer">
+              静态分析结果需结合业务上下文复核；扫描无发现不代表代码绝对安全。按 ↑ / ↓ 快速切换条目。
+            </div>
+          </div>
+
+          <!-- Right Inspector -->
+          <aside class="inspector-pane">
+            <div id="inspectorEmpty" class="inspector-empty">
+              <div class="inspector-empty-title">选择左侧任意一条发现</div>
+              <div class="inspector-empty-sub">查看污点来源 → 跨文件调用点 → 危险触发点的源码上下文与修复建议</div>
+            </div>
+
+            <div id="inspectorBody" class="inspector-body hidden">
+              <div class="insp-header">
+                <div class="insp-badges">
+                  <span id="inspSev" class="sev-badge"></span>
+                  <span id="inspRule" class="tag"></span>
+                  <span id="inspCat" class="tag"></span>
+                  <span id="inspNew" class="tag tag-new hidden">新增</span>
+                </div>
+                <h3 id="inspTitle" class="insp-title"></h3>
+                <div class="insp-actions">
+                  <button id="btnInspReveal" class="btn btn-secondary btn-sm">Finder</button>
+                  <button id="btnInspEditor" class="btn btn-secondary btn-sm">打开代码</button>
+                  <button id="btnInspCopy" class="btn btn-secondary btn-sm">复制摘要</button>
+                  <button id="btnInspIgnore" class="btn btn-ghost btn-sm">标记误报</button>
+                </div>
+              </div>
+
+              <!-- Interactive Taint Chain -->
+              <div id="chainSection" class="chain-section">
+                <div class="section-heading">污点传播链路（点击任意节点跳转源码）</div>
+                <div id="chainSteps" class="chain-steps"></div>
+              </div>
+
+              <!-- Code Preview -->
+              <div class="code-section">
+                <div class="code-header">
+                  <span id="codeFilePath" class="mono code-filepath"></span>
+                  <span id="codeLineBadge" class="tag"></span>
+                </div>
+                <div id="codeViewer" class="code-viewer"></div>
+              </div>
+
+              <!-- Fix Recommendation -->
+              <div class="fix-section">
+                <div class="section-heading">修复建议</div>
+                <div id="inspFix" class="fix-text"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

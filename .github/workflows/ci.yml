@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: 核心逻辑测试 (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22]
+    steps:
+      - name: 检出桌面端仓库
+        uses: actions/checkout@v4
+        with:
+          path: sourceaudit-desktop
+      - name: 检出 sourceaudit 核心引擎
+        uses: actions/checkout@v4
+        with:
+          repository: GeWu-academy/sourceaudit
+          path: sourceaudit
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: 运行核心单元测试
+        working-directory: sourceaudit-desktop
+        run: npm test
+      - name: 使用 sourceaudit 自扫桌面端源码
+        run: node sourceaudit/bin/sourceaudit.js sourceaudit-desktop/src --no-color --fail-on medium
