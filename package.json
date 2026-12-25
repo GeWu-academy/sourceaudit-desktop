@@ -21,9 +21,9 @@
     "start": "electron .",
     "test": "node --test test/desktop-core.test.js",
     "prepare:engine": "node scripts/prepare-engine.js",
-    "pack:mac": "npm run prepare:engine && electron-builder --mac",
-    "pack:mac:arm64": "npm run prepare:engine && electron-builder --mac --arm64",
-    "pack:win": "npm run prepare:engine && electron-builder --win"
+    "pack:mac": "npm run prepare:engine && electron-builder --mac --publish never",
+    "pack:mac:arm64": "npm run prepare:engine && electron-builder --mac zip --arm64 --publish never",
+    "pack:win": "npm run prepare:engine && electron-builder --win --publish never"
   },
   "dependencies": {},
   "devDependencies": {
